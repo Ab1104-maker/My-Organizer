@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "my-organizer-v1";
+const CACHE_NAME = "my-organizer-v2";
 
 const FILES_TO_CACHE = [
   "./",
