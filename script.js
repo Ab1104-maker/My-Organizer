@@ -12,9 +12,30 @@ let pages = [
 let currentPage = 0;
 let selectedElement = null;
 
+const resizeButton = document.createElement("button");
+resizeButton.className = "resize-control";
+resizeButton.textContent = "Resize";
+resizeButton.style.display = "none";
+
+const resizePanel = document.createElement("div");
+resizePanel.className = "resize-panel";
+
+resizePanel.innerHTML = `
+    <label>W <input type="range" min="30" max="780" value="150" id="resizeWidth"></label>
+    <label>H <input type="range" min="25" max="380" value="100" id="resizeHeight"></label>
+    <button type="button" id="closeResize">Done</button>
+`;
+
+canvas.appendChild(resizeButton);
+canvas.appendChild(resizePanel);
+
+const widthSlider = resizePanel.querySelector("#resizeWidth");
+const heightSlider = resizePanel.querySelector("#resizeHeight");
+
 function updatePlaceholder() {
     const placeholder = document.getElementById("placeholder");
-    placeholder.style.display = pages[currentPage].elements.length === 0 ? "block" : "none";
+    placeholder.style.display =
+        pages[currentPage].elements.length === 0 ? "block" : "none";
 }
 
 function updatePageTabs() {
@@ -43,16 +64,18 @@ function showPage(index) {
     selectedElement = null;
 
     canvas.querySelectorAll(".element").forEach(element => {
-        element.classList.remove("selected");
-    });
-
-    canvas.querySelectorAll(".element").forEach(element => {
         element.remove();
     });
 
     pages[currentPage].elements.forEach(element => {
         canvas.appendChild(element);
     });
+
+    resizeButton.style.display = "none";
+    resizePanel.classList.remove("show");
+
+    canvas.appendChild(resizeButton);
+    canvas.appendChild(resizePanel);
 
     updatePageTabs();
     updatePlaceholder();
@@ -226,42 +249,25 @@ function selectElement(element) {
 
     selectedElement = element;
     selectedElement.classList.add("selected");
-}
 
-function deleteSelected() {
-    if (!selectedElement) {
-        alert("Select an element first.");
-        return;
-    }
+    resizeButton.style.display = "block";
+    resizePanel.classList.remove("show");
 
-    pages[currentPage].elements = pages[currentPage].elements.filter(
-        element => element !== selectedElement
-    );
-
-    selectedElement.remove();
-    selectedElement = null;
-
-    updatePlaceholder();
+    widthSlider.value = Math.min(780, Math.max(30, selectedElement.offsetWidth));
+    heightSlider.value = Math.min(380, Math.max(25, selectedElement.offsetHeight));
 }
 
 function makeDraggable(element) {
     element.addEventListener("pointerdown", function(event) {
-        const isText = element.classList.contains("text-element");
-        const isTable = element.classList.contains("table-element");
-
-        if ((isText || isTable) && !event.shiftKey) {
-            selectElement(element);
-            return;
-        }
-
-        if (event.target.isContentEditable && !event.shiftKey) {
-            return;
-        }
-
         if (event.button !== 0) return;
 
-        event.preventDefault();
         selectElement(element);
+
+        if (event.target.isContentEditable) {
+            return;
+        }
+
+        event.preventDefault();
 
         const canvasRect = canvas.getBoundingClientRect();
         const elementRect = element.getBoundingClientRect();
@@ -304,8 +310,48 @@ function makeDraggable(element) {
     });
 }
 
-function showMoveHelp() {
-    alert("To move text boxes and tables, hold SHIFT and drag them. Images can be dragged normally.");
+resizeButton.addEventListener("click", function(event) {
+    event.stopPropagation();
+    resizePanel.classList.toggle("show");
+});
+
+resizePanel.addEventListener("pointerdown", function(event) {
+    event.stopPropagation();
+});
+
+document.getElementById("closeResize").addEventListener("click", function() {
+    resizePanel.classList.remove("show");
+});
+
+widthSlider.addEventListener("input", function() {
+    if (!selectedElement) return;
+
+    selectedElement.style.width = widthSlider.value + "px";
+});
+
+heightSlider.addEventListener("input", function() {
+    if (!selectedElement) return;
+
+    selectedElement.style.height = heightSlider.value + "px";
+});
+
+function deleteSelected() {
+    if (!selectedElement) {
+        alert("Select an element first.");
+        return;
+    }
+
+    pages[currentPage].elements = pages[currentPage].elements.filter(
+        element => element !== selectedElement
+    );
+
+    selectedElement.remove();
+    selectedElement = null;
+
+    resizeButton.style.display = "none";
+    resizePanel.classList.remove("show");
+
+    updatePlaceholder();
 }
 
 canvas.addEventListener("click", function(event) {
@@ -315,6 +361,8 @@ canvas.addEventListener("click", function(event) {
         }
 
         selectedElement = null;
+        resizeButton.style.display = "none";
+        resizePanel.classList.remove("show");
     }
 });
 
@@ -328,9 +376,15 @@ function downloadDesign() {
         selectedElement.classList.remove("selected");
     }
 
+    resizeButton.style.display = "none";
+    resizePanel.classList.remove("show");
+
     html2canvas(canvas, {
         backgroundColor: "#ffffff",
-        scale: 2
+        scale: 2,
+        ignoreElements: element =>
+            element.classList.contains("resize-control") ||
+            element.classList.contains("resize-panel")
     }).then(image => {
         const link = document.createElement("a");
 
@@ -340,11 +394,14 @@ function downloadDesign() {
 
         if (selectedElement) {
             selectedElement.classList.add("selected");
+            resizeButton.style.display = "block";
         }
     }).catch(() => {
         alert("Could not download the page.");
+
         if (selectedElement) {
             selectedElement.classList.add("selected");
+            resizeButton.style.display = "block";
         }
     });
 }
