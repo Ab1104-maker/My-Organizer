@@ -261,12 +261,26 @@ function makeDraggable(element) {
     element.addEventListener("pointerdown", function(event) {
         if (event.button !== 0) return;
 
-        selectElement(element);
+        const isText = element.classList.contains("text-element");
+        const isTable = element.classList.contains("table-element");
 
         if (event.target.isContentEditable) {
-            return;
+            const rect = element.getBoundingClientRect();
+            const edge = 12;
+
+            const nearEdge =
+                event.clientX <= rect.left + edge ||
+                event.clientX >= rect.right - edge ||
+                event.clientY <= rect.top + edge ||
+                event.clientY >= rect.bottom - edge;
+
+            if ((isText || isTable) && !nearEdge) {
+                selectElement(element);
+                return;
+            }
         }
 
+        selectElement(element);
         event.preventDefault();
 
         const canvasRect = canvas.getBoundingClientRect();
