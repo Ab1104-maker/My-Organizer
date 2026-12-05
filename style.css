@@ -36,7 +36,7 @@ h3 {
     position: relative;
     background: lavender;
     color: deepskyblue;
-    border: 1px deepskyblue;
+    border: 1px solid deepskyblue;
     border-radius: 8px;
     width: 42px;
     height: 42px;
@@ -122,6 +122,7 @@ h3 {
     overflow: hidden;
     border: 2px solid deepskyblue;
     border-radius: 5px;
+    touch-action: none;
 }
 
 #placeholder {
@@ -145,9 +146,10 @@ h3 {
     border: 1px dashed transparent;
     text-align: left;
     color: black;
-    cursor: text;
+    cursor: grab;
     user-select: text;
     overflow-wrap: break-word;
+    touch-action: none;
 }
 
 .text-element:focus {
@@ -164,7 +166,9 @@ h3 {
     width: 150px;
     height: auto;
     border: 1px dashed transparent;
-    cursor: move;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
 }
 
 .table-element {
@@ -173,6 +177,7 @@ h3 {
     background: white;
     color: black;
     border: 3px solid black;
+    touch-action: none;
 }
 
 .table-element td {
@@ -192,6 +197,48 @@ h3 {
     outline: 2px solid deepskyblue;
 }
 
+.resize-control {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    background: deepskyblue;
+    color: white;
+    border: none;
+    border-radius: 5px 0 0 0;
+    padding: 5px 9px;
+    font-size: 12px;
+    cursor: pointer;
+    z-index: 10;
+    touch-action: manipulation;
+}
+
+.resize-panel {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 6px;
+    background: lavender;
+    border: 1px solid deepskyblue;
+    border-radius: 6px;
+    z-index: 20;
+}
+
+.resize-panel.show {
+    display: flex;
+}
+
+.resize-panel button {
+    background: deepskyblue;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 5px 8px;
+    cursor: pointer;
+}
+
 @media (max-width: 600px) {
     .features {
         gap: 7px;
@@ -209,5 +256,10 @@ h3 {
 
     h1 {
         font-size: 21px;
+    }
+
+    #canvas {
+        width: calc(100% - 20px);
+        height: 400px;
     }
 }
