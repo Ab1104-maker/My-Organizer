@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "my-organizer-v3";
+const CACHE_NAME = "my-organizer-v4";
 
 const FILES_TO_CACHE = [
     "./",
@@ -35,19 +35,36 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
     if (event.request.method !== "GET") return;
 
+    const url = new URL(event.request.url);
+
+    if (url.origin !== self.location.origin) return;
+
     event.respondWith(
-        caches.open(CACHE_NAME).then(async cache => {
-            const cached = await cache.match(event.request);
+        fetch(event.request)
+            .then(response => {
+                if (response.ok) {
+                    const copy = response.clone();
 
-            if (cached) return cached;
+                    caches.open(CACHE_NAME).then(cache => {
+                        cache.put(event.request, copy);
+                    });
+                }
 
-            const response = await fetch(event.request);
+                return response;
+            })
+            .catch(async () => {
+                const cached = await caches.match(event.request);
 
-            if (response.ok && new URL(event.request.url).origin === self.location.origin) {
-                cache.put(event.request, response.clone());
-            }
+                if (cached) return cached;
 
-            return response;
-        })
+                if (event.request.mode === "navigate") {
+                    return caches.match("./index.html");
+                }
+
+                return new Response("Offline", {
+                    status: 503,
+                    statusText: "Offline"
+                });
+            })
     );
 });
