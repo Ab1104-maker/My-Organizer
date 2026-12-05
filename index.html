@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
     <link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#00BFFF">
+    <meta name="theme-color" content="#00BFFF">
     <meta name="description" content="My Organizer is a free online tool to create and organize pages, text, images and tables easily.">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,7 +14,7 @@
 
     <h1>My Organizer</h1>
 
-    <h3>Here u can Organize your stuff add New Pages, Text, Images, Tables and drag them anywhere on your page (To drag hold shift and then drag) Thanks.</h3>
+    <h3>Here u can Organize your stuff add New Pages, Text, Images, Tables and drag them anywhere on your page. Resize them easily too! Thanks.</h3>
 
     <div class="features">
         <button class="feature-card" data-tooltip="Add Text" onclick="addText()">
@@ -59,15 +59,17 @@
     </div>
 
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
     <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js")
-      .then(() => console.log("App is ready!"))
-      .catch(error => console.log("Service Worker Error:", error));
-  });
-}
-</script>
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("./service-worker.js")
+                    .then(() => console.log("App is ready!"))
+                    .catch(error => console.log("Service Worker Error:", error));
+            });
+        }
+    </script>
+
     <script src="script.js"></script>
 
 </body>
