@@ -1,16 +1,17 @@
 
 const canvas = document.getElementById("canvas");
 const pageTabs = document.getElementById("pageTabs");
+const features = document.querySelector(".features");
 
-let pages = [
-    {
-        name: "Page 1",
-        elements: []
-    }
-];
+const STORAGE_KEY = "my-organizer-data-v4";
 
+let pages = [{ name: "Page 1", html: "" }];
 let currentPage = 0;
 let selectedElement = null;
+let history = [];
+let historyIndex = -1;
+let saveTimer;
+let savedRange = null;
 
 const resizeButton = document.createElement("button");
 resizeButton.className = "resize-control";
@@ -32,10 +33,224 @@ canvas.appendChild(resizePanel);
 const widthSlider = resizePanel.querySelector("#resizeWidth");
 const heightSlider = resizePanel.querySelector("#resizeHeight");
 
+const toolbar = document.createElement("div");
+toolbar.className = "organizer-toolbar";
+
+toolbar.innerHTML = `
+    <button type="button" id="undoButton">↶ Undo</button>
+    <button type="button" id="redoButton">↷ Redo</button>
+    <button type="button" id="boldButton"><b>B</b></button>
+    <button type="button" id="italicButton"><i>I</i></button>
+    <button type="button" id="underlineButton"><u>U</u></button>
+    <select id="fontSize">
+        <option value="">Font Size</option>
+        <option value="2">Small</option>
+        <option value="3">Normal</option>
+        <option value="5">Large</option>
+        <option value="7">Extra Large</option>
+    </select>
+    <select id="fontColor">
+        <option value="">Text Color</option>
+        <option value="black">Black</option>
+        <option value="red">Red</option>
+        <option value="blue">Blue</option>
+        <option value="green">Green</option>
+        <option value="purple">Purple</option>
+        <option value="deepskyblue">DeepSkyBlue</option>
+        <option value="orange">Orange</option>
+    </select>
+    <button type="button" id="duplicateButton">Duplicate</button>
+`;
+
+features.insertAdjacentElement("afterend", toolbar);
+
+const toolbarStyle = document.createElement("style");
+
+toolbarStyle.textContent = `
+.organizer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 18px;
+}
+
+.organizer-toolbar button,
+.organizer-toolbar select {
+    background: lavender;
+    color: deepskyblue;
+    border: 1px solid deepskyblue;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.organizer-toolbar button:hover,
+.organizer-toolbar select:hover {
+    background: whitesmoke;
+}
+
+.organizer-toolbar button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+    .organizer-toolbar {
+        margin: 8px;
+        gap: 5px;
+    }
+
+    .organizer-toolbar button,
+    .organizer-toolbar select {
+        padding: 6px;
+        font-size: 11px;
+    }
+}
+`;
+
+document.head.appendChild(toolbarStyle);
+
+document.addEventListener("selectionchange", function() {
+    const selection = window.getSelection();
+
+    if (
+        selectedElement &&
+        selection &&
+        selection.rangeCount > 0 &&
+        !selection.isCollapsed
+    ) {
+        const range = selection.getRangeAt(0);
+
+        if (selectedElement.contains(range.commonAncestorContainer)) {
+            savedRange = range.cloneRange();
+        }
+    }
+});
+
+function syncCurrentPage() {
+    pages[currentPage].html = Array.from(
+        canvas.querySelectorAll(".element")
+    ).map(element => element.outerHTML).join("");
+}
+
+function getState() {
+    syncCurrentPage();
+
+    return JSON.stringify({
+        pages: pages.map(page => ({
+            name: page.name,
+            html: page.html
+        })),
+        currentPage
+    });
+}
+
+function saveData() {
+    try {
+        localStorage.setItem(STORAGE_KEY, getState());
+    } catch (error) {
+        console.log("Save error:", error);
+    }
+}
+
+function commitChange() {
+    const state = getState();
+
+    if (history[historyIndex] === state) return;
+
+    history = history.slice(0, historyIndex + 1);
+    history.push(state);
+
+    if (history.length > 50) {
+        history.shift();
+    }
+
+    historyIndex = history.length - 1;
+
+    saveData();
+    updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+    document.getElementById("undoButton").disabled = historyIndex <= 0;
+
+    document.getElementById("redoButton").disabled =
+        historyIndex >= history.length - 1;
+}
+
+function restoreState(state) {
+    const data = JSON.parse(state);
+
+    pages = data.pages;
+    currentPage = data.currentPage;
+
+    if (currentPage >= pages.length) {
+        currentPage = 0;
+    }
+
+    renderPage();
+    saveData();
+}
+
+function undo() {
+    if (historyIndex <= 0) return;
+
+    historyIndex--;
+    restoreState(history[historyIndex]);
+    updateHistoryButtons();
+}
+
+function redo() {
+    if (historyIndex >= history.length - 1) return;
+
+    historyIndex++;
+    restoreState(history[historyIndex]);
+    updateHistoryButtons();
+}
+
+function scheduleSave() {
+    clearTimeout(saveTimer);
+
+    saveTimer = setTimeout(() => {
+        commitChange();
+    }, 700);
+}
+
+function renderPage() {
+    selectedElement = null;
+    savedRange = null;
+
+    canvas.querySelectorAll(".element").forEach(element => {
+        element.remove();
+    });
+
+    const container = document.createElement("div");
+    container.innerHTML = pages[currentPage].html || "";
+
+    Array.from(container.children).forEach(element => {
+        canvas.appendChild(element);
+        makeDraggable(element);
+    });
+
+    canvas.appendChild(resizeButton);
+    canvas.appendChild(resizePanel);
+
+    resizeButton.style.display = "none";
+    resizePanel.classList.remove("show");
+
+    updatePageTabs();
+    updatePlaceholder();
+}
+
 function updatePlaceholder() {
     const placeholder = document.getElementById("placeholder");
+
     placeholder.style.display =
-        pages[currentPage].elements.length === 0 ? "block" : "none";
+        canvas.querySelectorAll(".element").length === 0
+            ? "block"
+            : "none";
 }
 
 function updatePageTabs() {
@@ -60,36 +275,25 @@ function updatePageTabs() {
 function showPage(index) {
     if (index < 0 || index >= pages.length) return;
 
+    syncCurrentPage();
     currentPage = index;
-    selectedElement = null;
 
-    canvas.querySelectorAll(".element").forEach(element => {
-        element.remove();
-    });
-
-    pages[currentPage].elements.forEach(element => {
-        canvas.appendChild(element);
-    });
-
-    resizeButton.style.display = "none";
-    resizePanel.classList.remove("show");
-
-    canvas.appendChild(resizeButton);
-    canvas.appendChild(resizePanel);
-
-    updatePageTabs();
-    updatePlaceholder();
+    renderPage();
+    saveData();
 }
 
 function addPage() {
-    const pageNumber = pages.length + 1;
+    syncCurrentPage();
 
     pages.push({
-        name: "Page " + pageNumber,
-        elements: []
+        name: "Page " + (pages.length + 1),
+        html: ""
     });
 
-    showPage(pages.length - 1);
+    currentPage = pages.length - 1;
+
+    renderPage();
+    commitChange();
 }
 
 function renamePage() {
@@ -97,7 +301,9 @@ function renamePage() {
 
     if (newName && newName.trim() !== "") {
         pages[currentPage].name = newName.trim();
+
         updatePageTabs();
+        commitChange();
     }
 }
 
@@ -107,9 +313,7 @@ function deletePage() {
         return;
     }
 
-    const confirmDelete = confirm("Are you sure you want to delete this page?");
-
-    if (!confirmDelete) return;
+    if (!confirm("Are you sure you want to delete this page?")) return;
 
     pages.splice(currentPage, 1);
 
@@ -117,23 +321,8 @@ function deletePage() {
         currentPage = pages.length - 1;
     }
 
-    showPage(currentPage);
-}
-
-function registerElement(element, width, height) {
-    element.classList.add("element");
-
-    const position = findFreePosition(width, height);
-
-    element.style.left = position.x + "px";
-    element.style.top = position.y + "px";
-
-    canvas.appendChild(element);
-    pages[currentPage].elements.push(element);
-
-    makeDraggable(element);
-    selectElement(element);
-    updatePlaceholder();
+    renderPage();
+    commitChange();
 }
 
 function findFreePosition(width, height) {
@@ -142,27 +331,44 @@ function findFreePosition(width, height) {
 
     for (let y = 20; y < maxHeight - height; y += 30) {
         for (let x = 20; x < maxWidth - width; x += 30) {
-            const overlaps = pages[currentPage].elements.some(element => {
+            const overlaps = Array.from(
+                canvas.querySelectorAll(".element")
+            ).some(element => {
                 const left = parseFloat(element.style.left) || 0;
                 const top = parseFloat(element.style.top) || 0;
-                const right = left + element.offsetWidth;
-                const bottom = top + element.offsetHeight;
 
                 return (
-                    x < right &&
+                    x < left + element.offsetWidth &&
                     x + width > left &&
-                    y < bottom &&
+                    y < top + element.offsetHeight &&
                     y + height > top
                 );
             });
 
-            if (!overlaps) {
-                return { x, y };
-            }
+            if (!overlaps) return { x, y };
         }
     }
 
     return { x: 20, y: 20 };
+}
+
+function registerElement(element) {
+    element.classList.add("element");
+    canvas.appendChild(element);
+
+    const position = findFreePosition(
+        element.offsetWidth,
+        element.offsetHeight
+    );
+
+    element.style.left = position.x + "px";
+    element.style.top = position.y + "px";
+
+    makeDraggable(element);
+    selectElement(element);
+
+    updatePlaceholder();
+    commitChange();
 }
 
 function addText() {
@@ -173,7 +379,7 @@ function addText() {
     text.dataset.placeholder = "Write something...";
     text.textContent = "";
 
-    registerElement(text, 180, 40);
+    registerElement(text);
     text.focus();
 }
 
@@ -197,7 +403,7 @@ function addImage(event) {
         image.className = "image-element";
 
         image.onload = function() {
-            registerElement(image, image.offsetWidth, image.offsetHeight);
+            registerElement(image);
         };
     };
 
@@ -206,8 +412,8 @@ function addImage(event) {
 }
 
 function addTable() {
-    let rows = parseInt(prompt("How many rows?"));
-    let columns = parseInt(prompt("How many columns?"));
+    const rows = parseInt(prompt("How many rows?"));
+    const columns = parseInt(prompt("How many columns?"));
 
     if (
         !Number.isInteger(rows) ||
@@ -239,7 +445,7 @@ function addTable() {
         table.appendChild(row);
     }
 
-    registerElement(table, table.offsetWidth, table.offsetHeight);
+    registerElement(table);
 }
 
 function selectElement(element) {
@@ -248,16 +454,27 @@ function selectElement(element) {
     }
 
     selectedElement = element;
+    savedRange = null;
+
     selectedElement.classList.add("selected");
 
     resizeButton.style.display = "block";
     resizePanel.classList.remove("show");
 
-    widthSlider.value = Math.min(780, Math.max(30, selectedElement.offsetWidth));
-    heightSlider.value = Math.min(380, Math.max(25, selectedElement.offsetHeight));
+    widthSlider.value = Math.min(
+        780,
+        Math.max(30, selectedElement.offsetWidth)
+    );
+
+    heightSlider.value = Math.min(
+        380,
+        Math.max(25, selectedElement.offsetHeight)
+    );
 }
 
 function makeDraggable(element) {
+    element.addEventListener("input", scheduleSave);
+
     element.addEventListener("pointerdown", function(event) {
         if (event.button !== 0) return;
 
@@ -316,6 +533,8 @@ function makeDraggable(element) {
             element.removeEventListener("pointermove", moveElement);
             element.removeEventListener("pointerup", stopMoving);
             element.removeEventListener("pointercancel", stopMoving);
+
+            commitChange();
         }
 
         element.addEventListener("pointermove", moveElement);
@@ -323,6 +542,125 @@ function makeDraggable(element) {
         element.addEventListener("pointercancel", stopMoving);
     });
 }
+
+function deleteSelected() {
+    if (!selectedElement) {
+        alert("Select an element first.");
+        return;
+    }
+
+    selectedElement.remove();
+    selectedElement = null;
+    savedRange = null;
+
+    resizeButton.style.display = "none";
+    resizePanel.classList.remove("show");
+
+    updatePlaceholder();
+    commitChange();
+}
+
+function duplicateSelected() {
+    if (!selectedElement) {
+        alert("Select an element first.");
+        return;
+    }
+
+    const copy = selectedElement.cloneNode(true);
+
+    copy.classList.remove("selected");
+
+    const left = parseFloat(selectedElement.style.left) || 0;
+    const top = parseFloat(selectedElement.style.top) || 0;
+
+    copy.style.left = Math.min(
+        canvas.clientWidth - copy.offsetWidth,
+        left + 20
+    ) + "px";
+
+    copy.style.top = Math.min(
+        canvas.clientHeight - copy.offsetHeight,
+        top + 20
+    ) + "px";
+
+    canvas.appendChild(copy);
+
+    makeDraggable(copy);
+    selectElement(copy);
+
+    commitChange();
+}
+
+function formatText(command, value = null) {
+    if (!selectedElement) {
+        alert("Select a text box or table first.");
+        return;
+    }
+
+    if (
+        !selectedElement.classList.contains("text-element") &&
+        !selectedElement.classList.contains("table-element")
+    ) {
+        alert("Text formatting works on text boxes and table cells.");
+        return;
+    }
+
+    if (!savedRange) {
+        alert("Highlight some text first.");
+        return;
+    }
+
+    const selection = window.getSelection();
+
+    selectedElement.focus();
+
+    selection.removeAllRanges();
+    selection.addRange(savedRange);
+
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand(command, false, value);
+
+    savedRange = selection.rangeCount > 0
+        ? selection.getRangeAt(0).cloneRange()
+        : null;
+
+    scheduleSave();
+}
+
+document.getElementById("undoButton").onclick = undo;
+document.getElementById("redoButton").onclick = redo;
+
+document.getElementById("boldButton").onclick = () => {
+    formatText("bold");
+};
+
+document.getElementById("italicButton").onclick = () => {
+    formatText("italic");
+};
+
+document.getElementById("underlineButton").onclick = () => {
+    formatText("underline");
+};
+
+document.getElementById("fontColor").onchange = event => {
+    if (event.target.value) {
+        formatText("foreColor", event.target.value);
+    }
+};
+
+document.getElementById("fontSize").onchange = event => {
+    if (event.target.value) {
+        formatText("fontSize", event.target.value);
+    }
+};
+
+document.getElementById("duplicateButton").onclick = duplicateSelected;
+
+toolbar.addEventListener("pointerdown", event => {
+    if (event.target.closest("button")) {
+        event.preventDefault();
+    }
+});
 
 resizeButton.addEventListener("click", function(event) {
     event.stopPropagation();
@@ -333,9 +671,9 @@ resizePanel.addEventListener("pointerdown", function(event) {
     event.stopPropagation();
 });
 
-document.getElementById("closeResize").addEventListener("click", function() {
+document.getElementById("closeResize").onclick = function() {
     resizePanel.classList.remove("show");
-});
+};
 
 widthSlider.addEventListener("input", function() {
     if (!selectedElement) return;
@@ -349,24 +687,8 @@ heightSlider.addEventListener("input", function() {
     selectedElement.style.height = heightSlider.value + "px";
 });
 
-function deleteSelected() {
-    if (!selectedElement) {
-        alert("Select an element first.");
-        return;
-    }
-
-    pages[currentPage].elements = pages[currentPage].elements.filter(
-        element => element !== selectedElement
-    );
-
-    selectedElement.remove();
-    selectedElement = null;
-
-    resizeButton.style.display = "none";
-    resizePanel.classList.remove("show");
-
-    updatePlaceholder();
-}
+widthSlider.addEventListener("change", commitChange);
+heightSlider.addEventListener("change", commitChange);
 
 canvas.addEventListener("click", function(event) {
     if (event.target === canvas || event.target.id === "placeholder") {
@@ -375,6 +697,8 @@ canvas.addEventListener("click", function(event) {
         }
 
         selectedElement = null;
+        savedRange = null;
+
         resizeButton.style.display = "none";
         resizePanel.classList.remove("show");
     }
@@ -420,5 +744,26 @@ function downloadDesign() {
     });
 }
 
-updatePageTabs();
-updatePlaceholder();
+function loadSavedData() {
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+
+        if (saved) {
+            const data = JSON.parse(saved);
+
+            if (Array.isArray(data.pages) && data.pages.length > 0) {
+                pages = data.pages;
+                currentPage = Math.min(
+                    data.currentPage || 0,
+                    pages.length - 1
+                );
+            }
+        }
+    } catch (error) {
+        console.log("Could not load saved data:", error);
+    }
+}
+
+loadSavedData();
+renderPage();
+commitChange();
